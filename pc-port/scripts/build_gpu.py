@@ -18,7 +18,7 @@ OUT=ROOT/'out/gpu-build'
 import toolchain
 CLANG=toolchain.clang()
 LTO_MODES=('none','thin','full')
-CPU_TARGETS=('generic','znver3')
+CPU_TARGETS=('generic','znver3','skylake')
 
 INCLUDE_INL=re.compile(rb'^\s*#\s*include\s+"([^"]+\.inl)"',re.M)
 
@@ -49,7 +49,7 @@ def optimization_options(lto='none',cpu='generic',jobs=4):
         # clang-cl /O2 selects LLVM -O3. Match it in the LTO backend without fast math.
         link_flags += ['/opt:lldlto=3',f'/opt:lldltojobs={jobs}']
         if lto=='thin':link_flags.append('/lldltocache:'+str(directory/'thinlto-cache'))
-    if cpu!='generic':compile_flags.append(f'/clang:-march={cpu}')
+    if cpu!='generic':compile_flags+=[f'/clang:-march={cpu}','/clang:-ffp-contract=off'] # no FMA contraction: same float results
     if os.environ.get('ISS_GPU_LINE_TABLES')=='1':
         # Profiling only: the same code with line tables in a PDB, in its own object cache.
         directory=directory.with_name(directory.name+'-lines')
@@ -159,6 +159,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--check',action='store_true');parser.add_argument('--jobs',type=int,default=4)
     parser.add_argument('--output',type=Path,help='Link a DLL at this path, leaving out/iss-gpu.dll untouched')
     parser.add_argument('--lto',choices=LTO_MODES,default='none',help='LLVM link-time optimization (default: none)')
-    parser.add_argument('--cpu',choices=CPU_TARGETS,default='generic',help='CPU target; znver3 specializes for Ryzen Zen 3 (default: generic)')
+    parser.add_argument('--cpu',choices=CPU_TARGETS,default='generic',help='CPU target; znver3 specializes for Ryzen Zen 3, skylake for Intel 6th to 10th gen desktop (default: generic)')
     parser.add_argument('--dry-run',action='store_true',help='Print the configuration and commands as JSON without compiling or writing build files')
     args=parser.parse_args();raise SystemExit(build(args.check,max(1,min(args.jobs,8)),args.output,args.lto,args.cpu,args.dry_run))

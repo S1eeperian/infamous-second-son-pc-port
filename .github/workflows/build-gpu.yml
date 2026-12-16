@@ -18,6 +18,12 @@ jobs:
   gpu:
     runs-on: windows-2022
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: generic, flags: '' }
+          - { name: skylake-lto, flags: '--cpu skylake --lto thin' }
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -43,21 +49,21 @@ jobs:
           cmake --build build-opt --target cmake_object_order_depends_target_shadps4 --parallel 4 || exit /b 1
       - name: Build iss-gpu.dll
         shell: bash
-        run: python pc-port/scripts/build_gpu.py --jobs 4
+        run: python pc-port/scripts/build_gpu.py --jobs 4 ${{ matrix.flags }}
       - name: Checksums
         shell: bash
         run: cd pc-port/out && sha256sum iss-gpu.dll | tee iss-gpu.sha256 && ls -l iss-gpu.*
       - uses: actions/upload-artifact@v4
         with:
-          name: iss-gpu
+          name: iss-gpu-${{ matrix.name }}
           path: pc-port/out/iss-gpu.*
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: build-logs
+          name: build-logs-${{ matrix.name }}
           path: |
-            pc-port/out/gpu-build/*.log
-            pc-port/out/gpu-build/failed.json
+            pc-port/out/gpu-build/**/*.log
+            pc-port/out/gpu-build/**/failed.json
             build-opt/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: ignore

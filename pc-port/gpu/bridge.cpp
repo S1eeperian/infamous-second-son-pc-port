@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "port_tweaks.h"
 #include "iss_gpu.h"
 #include "native_shadow.h"
 #include "native_gbuffer.h"
@@ -354,6 +355,7 @@ extern "C" void IssPreciseSleepUs(unsigned us){
     else SwitchToThread();
 }
 extern "C" int iss_gpu_initialize(const IssGpuCallbacks *callbacks){
+    iss::tweaks::Load();
     if(!callbacks||callbacks->struct_size!=sizeof(host)||!callbacks->backing||!callbacks->clamp||!callbacks->visit_mappings||!callbacks->protect||!callbacks->mapping_epoch||!callbacks->mapping_lock_shared||!callbacks->mapping_unlock_shared)return -1;
     host=*callbacks;
     // The game's code base for eboot offsets in the renderer (readback_relaxed_sites:
