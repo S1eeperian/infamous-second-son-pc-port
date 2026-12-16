@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "port_tweaks.h"
+#include "karma_multiplier.h"
 #include "iss_gpu.h"
 #include "native_shadow.h"
 #include "native_gbuffer.h"
@@ -363,6 +364,7 @@ extern "C" int iss_gpu_initialize(const IssGpuCallbacks *callbacks){
     MemoryPatcher::g_eboot_address=host.image_base;
     iss::timeline::Emit("gpu_initialize",0,0,host.image_base);
     iss::freeze_watchdog::SetImageBase(host.image_base);
+    iss::karma::Install(host.image_base);
     // The executing image (as native/engine_draw.cpp patches it), not a backing view.
     if(iss::native_shadow::Enabled())
         iss::native_shadow::Install(host.image_base,reinterpret_cast<const unsigned char*>(host.image_base+0x43D590));
