@@ -1320,9 +1320,23 @@ static np::DrawResult Record(np::Segment& s, void* regs_ptr, u64 key, const u32*
         NativeMaterial::Touch(*t);
         if (t->pipeline != shape && !NativeRecorder::InstallViews(*t->pipeline, regs, views, num_views))
             return miss(MissViews);
-        // Its textures and samplers before their handles are pushed (the command processor
-        // draws it and drops the stale template).
-        if (!NativeMaterial::HandlesAlive(*g.texture_cache, *t)) return miss(MissViews);
+        // Its textures and samplers before their handles are pushed. A dead template never reaches
+        // NativePassExecute (the only place that dropped one), so it is learned again here: the
+        // command processor draws it once and NativeMaterialLearn replaces it under the same key.
+        // Without this every later draw of the material stayed on the slow path for good (RTX 2080
+        // 8 GB, texture GC active: miss views=114.7M of 473M draws, recorded share 93% -> 50%).
+        // LearnGate posts at most one request per template every 250 ms.
+        // ISS_RELEARN_DEAD_TEMPLATES=0: as before.
+        if (!NativeMaterial::HandlesAlive(*g.texture_cache, *t)) {
+            static const bool relearn = [] {
+                const char* p = std::getenv("ISS_RELEARN_DEAD_TEMPLATES");
+                const bool on = !(p && p[0] == '0');
+                std::fprintf(stderr, "RELEARN_DEAD_TEMPLATES %s\n", on ? "on" : "off");
+                return on;
+            }();
+            return relearn ? miss(MissViews, LearnGate(NativeMaterial::Mix(key, material)))
+                           : miss(MissViews);
+        }
     }
     const auto* pipeline = t->pipeline;
     if (!pipeline->IsReady() || (!pipeline->UsesPushDescriptors() && !NativeMaterial::SetsEnabled()))

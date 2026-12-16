@@ -1,0 +1,63 @@
+# Builds the renderer (iss-gpu.dll) on GitHub's Windows machines. No game files are involved.
+name: Build iss-gpu.dll
+on:
+  workflow_dispatch:
+  push:
+    branches: [relearn-dead-templates]
+    paths: ['pc-port/gpu/**', 'pc-port/scripts/build_gpu.py', '.github/workflows/build-gpu.yml']
+permissions:
+  contents: read
+concurrency:
+  group: build-gpu-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BASE_REPO: https://github.com/weshayoub92/shadPS4-perf.git
+  BASE_SHA: 584374867d6a655d911a26fe06145f3a7cb2e89d
+  ISS_CLANG: C:/Program Files/LLVM/bin/clang-cl.exe
+jobs:
+  gpu:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Renderer base (pinned) and the port's patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p research/shadPS4-perf && cd research/shadPS4-perf
+          git init -q && git remote add origin "$BASE_REPO"
+          git fetch -q --depth 1 origin "$BASE_SHA" && git checkout -q FETCH_HEAD
+          git submodule update --init --recursive --depth 1 --jobs 8
+          git apply "$GITHUB_WORKSPACE/pc-port/third_party/shadPS4-perf-local.patch"
+      - name: Configure and build the dependencies
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          "%ISS_CLANG%" --version
+          cmake -S research/shadPS4-perf -B build-opt -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="%ISS_CLANG%" -DCMAKE_CXX_COMPILER="%ISS_CLANG%" || exit /b 1
+          cmake --build build-opt --target cmake_object_order_depends_target_shadps4 --parallel 4 || exit /b 1
+      - name: Build iss-gpu.dll
+        shell: bash
+        run: python pc-port/scripts/build_gpu.py --jobs 4
+      - name: Checksums
+        shell: bash
+        run: cd pc-port/out && sha256sum iss-gpu.dll | tee iss-gpu.sha256 && ls -l iss-gpu.*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iss-gpu
+          path: pc-port/out/iss-gpu.*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-logs
+          path: |
+            pc-port/out/gpu-build/*.log
+            pc-port/out/gpu-build/failed.json
+            build-opt/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
